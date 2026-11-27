@@ -65,6 +65,9 @@
 #include "SpeakerMic.h"
 #include "Speaker.h"
 #include "SpeakerProtection.h"
+#ifdef PAL_OPLUS_SPEAKER_PROTECTION
+#include "OplusSpeakerProtection.h"
+#endif
 #include "USBAudio.h"
 #include "HeadsetMic.h"
 #include "HandsetMic.h"
@@ -115,6 +118,9 @@
 
 #define MIXER_XML_BASE_STRING_NAME "mixer_paths"
 #define RMNGR_XMLFILE_BASE_STRING_NAME "resourcemanager"
+
+#define ODM_MIXER_XML_FILE "/odm/etc/" MIXER_XML_BASE_STRING_NAME XML_FILE_EXT
+#define ODM_RMNGR_XML_FILE "/odm/etc/" RMNGR_XMLFILE_BASE_STRING_NAME XML_FILE_EXT
 
 #define MAX_RETRY_CNT 20
 #define LOWLATENCY_PCM_DEVICE 15
@@ -1632,6 +1638,16 @@ int ResourceManager::init_audio()
     strlcat(rmngr_xml_file, XML_FILE_EXT, XML_PATH_MAX_LENGTH);
     strlcat(rmngr_xml_file_wo_variant, XML_FILE_EXT, XML_PATH_MAX_LENGTH);
     strlcat(mixer_xml_file_wo_variant, XML_FILE_EXT, XML_PATH_MAX_LENGTH);
+
+    /* Prefer the sku agnostic configs in ODM if they exist */
+    if (access(ODM_MIXER_XML_FILE, F_OK) == 0) {
+        strlcpy(mixer_xml_file, ODM_MIXER_XML_FILE, XML_PATH_MAX_LENGTH);
+        strlcpy(mixer_xml_file_wo_variant, ODM_MIXER_XML_FILE, XML_PATH_MAX_LENGTH);
+    }
+    if (access(ODM_RMNGR_XML_FILE, F_OK) == 0) {
+        strlcpy(rmngr_xml_file, ODM_RMNGR_XML_FILE, XML_PATH_MAX_LENGTH);
+        strlcpy(rmngr_xml_file_wo_variant, ODM_RMNGR_XML_FILE, XML_PATH_MAX_LENGTH);
+    }
 
     audio_route = audio_route_init(snd_hw_card, mixer_xml_file);
     PAL_INFO(LOG_TAG, "audio route %pK, mixer path %s", audio_route, mixer_xml_file);
@@ -8831,6 +8847,9 @@ int ResourceManager::setConfigParams(struct str_parms *parms)
 
     ret = setHapticsPriorityParam(parms, value, len);
     ret = setHapticsDrivenParam(parms, value, len);
+#ifdef PAL_OPLUS_SPEAKER_PROTECTION
+    OplusSpeakerProtection::setConfigParams(parms, value, len);
+#endif
 
     /* Not checking return value as this is optional */
     setLpiLoggingParams(parms, value, len);
@@ -13673,6 +13692,14 @@ void ResourceManager::startTag(void *userdata, const XML_Char *tag_name,
         return;
     } else if(strcmp(tag_name, "param") == 0) {
         processConfigParams(attr);
+#ifdef PAL_OPLUS_SPEAKER_PROTECTION
+    } else if (strcmp(tag_name, "bat_to_dblvl_map") == 0) {
+        OplusSpeakerProtection::addBatteryGainLevel((const char **)attr);
+        return;
+    } else if (strcmp(tag_name, "vdd_to_gain_map") == 0) {
+        OplusSpeakerProtection::addVddGain((const char **)attr);
+        return;
+#endif
     } else if (strcmp(tag_name, "codec") == 0) {
         processBTCodecInfo(attr, XML_GetSpecifiedAttributeCount(data->parser));
         return;
